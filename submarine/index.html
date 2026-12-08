@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SUBMARINE / 対戦訓練</title><style>
+*{box-sizing:border-box}body{margin:0;background:#071523;color:#e9f3fb;font-family:system-ui,sans-serif;line-height:1.5}main{max-width:940px;margin:auto;padding:20px}h1{font-size:clamp(24px,5vw,40px);margin:4px 0}h2{font-size:17px;margin:0 0 10px}.tag{letter-spacing:.17em;color:#7dc9f3;font-size:12px;font-weight:bold}.muted{color:#a2b8ca;font-size:13px}.panel{padding:16px;border:1px solid #31516a;border-radius:14px;background:#102438;margin:12px 0}.stats,.buttons,.boards{display:flex;gap:10px;flex-wrap:wrap}.stats>div{flex:1;min-width:110px}.stats strong{display:block;font-size:24px;font-variant-numeric:tabular-nums}.boards>section{flex:1;min-width:min(100%,300px)}button,select{font:inherit;border:1px solid #517790;border-radius:8px;background:#1a3a51;color:#fff;padding:8px 12px;cursor:pointer}button:disabled{opacity:.65;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #f9c76b;outline-offset:2px}button[aria-pressed=true],#start{background:#17648c}.board{display:grid;grid-template-columns:22px repeat(5,minmax(0,1fr));gap:4px;max-width:400px;margin:auto}.axis{display:grid;place-items:center;font-size:12px;color:#b5cfe1}.tile{aspect-ratio:1;padding:0;border-radius:5px;background:#142e44;font-size:clamp(12px,2.8vw,15px);font-weight:bold}.tile.ship{background:#246f72}.tile.wreck{background:#4a4f57}.tile.enemy-wreck{background:#68434b;color:#ffe0df}.tile.ship.enemy-wreck{background:linear-gradient(145deg,#246f72 66%,#68434b 66%);font-size:clamp(10px,2.4vw,13px)}.boards>[hidden]{display:none}.tile.last-own{box-shadow:inset 0 0 0 3px #7dc9f3}.tile.available{cursor:pointer}#enemy .tile{cursor:default}.tile.selected{outline:3px solid #f9c76b}.tile.available{border:2px solid #85e4b1;opacity:1}.tile.last{box-shadow:inset 0 0 0 3px #ef997a}.tile:disabled{opacity:1}.log{max-height:250px;overflow:auto;padding-left:24px}.log li{padding:5px;border-bottom:1px solid #28445a}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}label{display:inline-flex;gap:6px;align-items:center}.status{color:#a5e9c2;font-weight:600;margin:12px 0}details{margin-top:10px}summary{cursor:pointer}
+</style></head><body><main>
+<nav aria-label="関連ゲーム" style="margin-bottom:12px"><a style="color:#7dc9f3" href="../hanoi/">認知科学パズルへ戻る</a></nav><div class="tag">MIO GAME TOOLS / COGNITIVE SCIENCE</div><h1>SUBMARINE</h1><p class="muted">潜水艦撃沈ゲーム・手動対AIの練習環境。敵は公開観測と自軍情報だけで行動します。</p>
+<section class="panel stats"><div><span class="muted">残り時間</span><strong id="clock">20:00</strong></div><div><span class="muted">残存HP（自軍 / 敵）</span><strong id="hp">12 / 12</strong></div><div><span class="muted">敵状態候補数</span><strong id="count">—</strong></div></section>
+<section class="panel"><div class="buttons"><button id="random">ランダム配置</button><label>先攻 <select id="first"><option value="human">自軍</option><option value="ai">敵AI</option></select></label><button id="start">対戦開始</button><button id="reset">リセット</button></div><p id="status" class="status" role="status">自軍の初期配置を4マス選択してください</p><div class="buttons"><button id="attack" aria-pressed="true">攻撃</button><button id="move" aria-pressed="false">移動</button><label><input id="heat" type="checkbox">候補割合を表示</label></div>
+<div class="boards"><section><h2>自軍海域 <span class="muted" id="placed"></span></h2><div class="board" id="own"></div></section><section id="enemyPanel" hidden><h2>敵軍海域（推定）</h2><div class="board" id="enemy"></div></section></div>
+<p class="muted">自軍艦を選び、自軍海域の緑枠から攻撃先・移動先を選択。×自／×敵は両軍の撃沈地点。候補割合をオンにすると参照専用の敵軍海域が表示されます（候補集合の頻度であり、実際の確率とは限りません）。</p><div class="buttons" id="actions"></div></section>
+<section class="panel"><h2>公開対戦ログ（新しい順）</h2><ol id="log" class="log"></ol><div class="buttons"><button id="finish">練習終了・HP判定</button><button id="export" disabled>対戦記録JSON</button></div></section>
+<section class="panel" id="reveal" hidden><h2>対戦後レビュー：敵の最終配置</h2><div class="board" id="truth"></div><details><summary>全行動と敵AIの評価内訳</summary><pre id="review"></pre></details></section>
+</main><script>
+/* BEGIN GENERATED CORE + AI */
+// Submarine classroom board game; no strategy or evaluation policy.
+const SIZE=5, CELLS=Array.from({length:25},(_,i)=>i), DIRS={N:[-1,0],E:[0,1],S:[1,0],W:[0,-1]};
+
+function validCell(c){return Number.isInteger(c)&&c>=0&&c<25}
+
+function coord(c){if(!validCell(c))throw Error("invalid cell");return "ABCDE"[Math.floor(c/5)]+"-"+(c%5+1)}
+
+function cell(s){if(typeof s!=="string"||!/^[A-E]-[1-5]$/.test(s))throw Error("invalid coordinate");return "ABCDE".indexOf(s[0])*5+Number(s[2])-1}
+
+function neighbor(a,b){return a!==b&&Math.abs(Math.floor(a/5)-Math.floor(b/5))<=1&&Math.abs(a%5-b%5)<=1}
+
+function step(c,d,n){if(!validCell(c)||!Object.hasOwn(DIRS,d)||![1,2].includes(n))return null;const [dr,dc]=DIRS[d],r=Math.floor(c/5)+dr*n,k=c%5+dc*n;return r>=0&&r<5&&k>=0&&k<5?r*5+k:null}
+
+function canonical(fleet){return [...fleet].map(s=>({cell:s.cell,hp:s.hp})).sort((a,b)=>a.cell-b.cell)}
+
+function key(fleet){return fleet.map(s=>`${s.cell}:${s.hp}`).join(",")}
+
+function validateFleet(fleet){if(!Array.isArray(fleet)||fleet.length!==4||fleet.some(s=>!validCell(s.cell)||!Number.isInteger(s.hp)||s.hp<0||s.hp>3)||new Set(fleet.map(s=>s.cell)).size!==4)throw Error("invalid fleet")}
+
+function initialFleet(cells){const f=canonical(cells.map(cell=>({cell,hp:3})));validateFleet(f);return f}
+
+function wrecks(a,b){return new Set([...a,...b].filter(s=>s.hp===0).map(s=>s.cell))}
+
+function actions(fleet,blocked){const out=[],live=new Set(fleet.filter(s=>s.hp>0).map(s=>s.cell));for(const {cell:from,hp} of fleet){if(!hp)continue;for(const target of CELLS)if(neighbor(from,target)&&!live.has(target))out.push({type:"attack",from,target});for(const direction of Object.keys(DIRS))for(const distance of [1,2]){const to=step(from,direction,distance);if(to===null||live.has(to)||blocked.has(to)||blocked.has(step(from,direction,1)))continue;out.push({type:"move",from,direction,distance,to})}}return out}
+
+function attackResult(fleet,target){const hit=fleet.find(s=>s.cell===target&&s.hp>0);if(hit)return hit.hp===1?"sunk":"hit";return fleet.some(s=>s.hp>0&&neighbor(s.cell,target))?"wave":"miss"}
+
+function damage(fleet,target){return canonical(fleet.map(s=>s.cell===target&&s.hp>0?{...s,hp:s.hp-1}:s))}
+
+function move(fleet,a){return canonical(fleet.map(s=>s.cell===a.from?{...s,cell:a.to}:s))}
+
+function sameAction(a,b){return a.type===b.type&&a.from===b.from&&(a.type==="attack"?a.target===b.target:a.direction===b.direction&&a.distance===b.distance)}
+
+function totalHP(fleet){return fleet.reduce((n,s)=>n+s.hp,0)}
+
+function outcome(teams,expired=false){const h=teams.map(totalHP);if(!expired&&h.every(x=>x>0))return null;return h[0]===h[1]?"draw":h[0]>h[1]?0:1}
+
+function createGame(a,b,first=0){if(![0,1].includes(first))throw Error("invalid first player");return {teams:[initialFleet(a),initialFleet(b)],turn:first,history:[]}}
+
+function legalActions(state){if(outcome(state.teams)!==null)return [];return actions(state.teams[state.turn],wrecks(...state.teams))}
+
+function play(state,action){const a=legalActions(state).find(x=>sameAction(x,action));if(!a)throw Error("illegal action");const actor=state.turn,other=1-actor,teams=state.teams.map(canonical);let event;if(a.type==="attack"){event={actor,type:"attack",target:a.target,result:attackResult(teams[other],a.target)};teams[other]=damage(teams[other],a.target)}else{event={actor,type:"move",direction:a.direction,distance:a.distance};teams[actor]=move(teams[actor],a)}return {teams,turn:other,history:[...state.history,event]}}
+
+function initialCandidates(){const out=[];for(let a=0;a<25;a++)for(let b=a+1;b<25;b++)for(let c=b+1;c<25;c++)for(let d=c+1;d<25;d++)out.push(initialFleet([a,b,c,d]));return out}
+
+function advanceCandidates(candidates,event,viewer,ownBefore){if(![0,1].includes(viewer)||![0,1].includes(event.actor))throw Error("invalid actor");validateFleet(ownBefore);if(event.type==="attack"&&(!validCell(event.target)||!["hit","sunk","wave","miss"].includes(event.result)))throw Error("invalid attack observation");if(event.type==="move"&&(!Object.hasOwn(DIRS,event.direction)||![1,2].includes(event.distance)))throw Error("invalid move observation");if(!["attack","move"].includes(event.type))throw Error("invalid event");const next=new Map();const add=f=>next.set(key(f),f);if(event.actor!==viewer&&event.type==="attack"&&attackResult(ownBefore,event.target)!==event.result)return [];for(const f of candidates){if(event.actor===viewer){if(event.type==="move"){add(f);continue}if(attackResult(f,event.target)===event.result)add(damage(f,event.target));continue}if(event.type==="attack"){if(!f.some(s=>s.hp>0&&s.cell===event.target)&&f.some(s=>s.hp>0&&neighbor(s.cell,event.target)))add(f);continue}const blocked=wrecks(f,ownBefore),occupied=new Set(f.map(s=>s.cell));for(const s of f){if(!s.hp)continue;const to=step(s.cell,event.direction,event.distance),mid=step(s.cell,event.direction,1);if(to!==null&&!occupied.has(to)&&!blocked.has(to)&&!blocked.has(mid))add(move(f,{from:s.cell,to}))}}return [...next.values()]}
+
+function occupancy(candidates){const counts=Array(25).fill(0);for(const f of candidates)for(const s of f)if(s.hp>0)counts[s.cell]++;return counts}
+
+function createTracker(ownCells,viewer,first=0){if(![0,1].includes(viewer)||![0,1].includes(first))throw Error("invalid player");return {viewer,turn:first,own:initialFleet(ownCells),candidates:initialCandidates(),history:[],enemyWrecks:[]}}
+
+function trackerActions(t){if(totalHP(t.own)===0||!t.candidates.length||t.candidates.every(f=>totalHP(f)===0))return [];if(t.turn!==t.viewer)return [];return actions(t.own,new Set([...t.enemyWrecks,...t.own.filter(s=>!s.hp).map(s=>s.cell)]))}
+
+function record(t,event,privateAction=null){if(event.actor!==t.turn)throw Error("out of turn");let own=canonical(t.own);if(event.actor===t.viewer){const a=trackerActions(t).find(x=>privateAction&&sameAction(x,privateAction));if(!a||a.type!==event.type||(a.type==="attack"?a.target!==event.target:a.direction!==event.direction||a.distance!==event.distance))throw Error("invalid own action");if(a.type==="move")own=move(own,a)}else{if(privateAction!==null)throw Error("enemy source must remain hidden");if(event.type==="attack")own=damage(own,event.target)}const candidates=advanceCandidates(t.candidates,event,t.viewer,t.own);if(!candidates.length)throw Error("inconsistent observation; state unchanged");const enemyWrecks=event.actor===t.viewer&&event.type==="attack"&&event.result==="sunk"?[...t.enemyWrecks,event.target]:[...t.enemyWrecks];return {...t,turn:1-t.turn,own,candidates,enemyWrecks,history:[...t.history,{...event}]}}
+
+
+
+// Practice opponent only. Candidate frequencies are a uniform-state approximation, not calibrated posterior probabilities.
+function entropy(ns,n){return ns.reduce((s,k)=>k?s-(k/n)*Math.log2(k/n):s,0)}
+function rng(seed){let s=seed>>>0;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
+function baselineInitial(seed=1){
+ const layouts=initialCandidates(),random=rng(seed),rank=[];
+ for(const fleet of layouts){
+  const loc=fleet.map(s=>s.cell),own=new Set(loc),coverage=CELLS.filter(c=>!own.has(c)&&loc.some(p=>neighbor(p,c))).length;
+  const mobility=actions(fleet,new Set()).filter(a=>a.type==="move").length;
+  let spacing=0,clump=0;
+  for(let i=0;i<4;i++)for(let j=i+1;j<4;j++){const a=loc[i],b=loc[j],d=Math.max(Math.abs(Math.floor(a/5)-Math.floor(b/5)),Math.abs(a%5-b%5));spacing+=Math.min(d,3);if(d===1)clump++}
+  const scan=CELLS.map(c=>loc.filter(p=>p===c||neighbor(p,c)).length);
+  const concentration=scan.reduce((n,x)=>n+x*x,0)/25;
+  rank.push({loc,score:coverage*.72+mobility*.19+spacing*.35-clump*.8-concentration*.45});
+ }
+ rank.sort((a,b)=>b.score-a.score);return rank[Math.floor(random()*Math.min(48,rank.length))].loc;
+}
+function baselineEvaluate(t){
+ const list=trackerActions(t),n=t.candidates.length;if(!list.length||!n)return [];
+ const hit=Array(25).fill(0),kill=Array(25).fill(0),wave=Array(25).fill(0),reach=Array(25).fill(0);
+ for(const f of t.candidates){
+  const live=f.filter(s=>s.hp>0),occupied=new Set(live.map(s=>s.cell));
+  for(const s of live){hit[s.cell]++;if(s.hp===1)kill[s.cell]++}
+  for(let c=0;c<25;c++){const close=live.some(s=>neighbor(s.cell,c));if(close&&!occupied.has(c)){wave[c]++;reach[c]++}}
+ }
+ const p=hit.map(x=>x/n),k=kill.map(x=>x/n),q=reach.map(x=>x/n),info=hit.map((h,c)=>entropy([h-kill[c],kill[c],wave[c],n-h-wave[c]],n));
+ const last=t.history.filter(e=>e.actor!==t.viewer&&e.type==="attack").slice(-5).reverse();
+ const exposure=CELLS.map(c=>{let x=0;last.forEach((e,i)=>{if(e.target===c&&(e.result==="hit"||e.result==="sunk"))x=Math.max(x,Math.pow(.64,i));else if(e.result==="wave"&&neighbor(e.target,c))x=Math.max(x,.25*Math.pow(.64,i))});return x});
+ const blocked=new Set([...t.enemyWrecks,...t.own.filter(s=>!s.hp).map(s=>s.cell)]);
+ function metrics(f){
+  const legal=actions(f,blocked),targets=[...new Set(legal.filter(a=>a.type==="attack").map(a=>a.target))];
+  const best=targets.reduce((v,c)=>Math.max(v,4.8*p[c]+2.7*k[c]+.8*info[c]),0);
+  const coverage=targets.length/25;
+  const danger=f.filter(s=>s.hp).reduce((v,s)=>v+q[s.cell]*(.35+exposure[s.cell]*1.5)*(s.hp===1?1.4:1),0);
+  return {best,coverage,danger,mobility:legal.filter(a=>a.type==="move").length/32};
+ }
+ const base=metrics(t.own),myHP=totalHP(t.own),enemyHP=totalHP(t.candidates[0]),ahead=myHP>enemyHP;
+ const previous=t.history.filter(e=>e.actor===t.viewer).at(-1);
+ const result=list.map(a=>{
+  let terms;
+  if(a.type==="attack"){
+   const c=a.target,origins=t.own.filter(s=>s.hp>0&&neighbor(s.cell,c)).length;
+   terms={damage:5.2*p[c],sink:3.2*k[c],information:1.55*info[c],concealment:.12*Math.log2(origins),tempo:.25,repeat:previous?.type==="attack"&&previous.target===c&&previous.result==="miss"?-.5:0};
+  }else{
+   const next=metrics(move(t.own,a)),ship=t.own.find(s=>s.cell===a.from),urgency=ship.hp===1?1.3:1;
+   terms={safety:(ahead?2.8:1.9)*(base.danger-next.danger),escape:1.1*urgency*exposure[a.from]*q[a.from],opportunity:1.1*(next.best-base.best),coverage:.8*(next.coverage-base.coverage),mobility:.25*(next.mobility-base.mobility),overlap:-.9*p[a.to],tempo:-.35,repeat:previous?.type==="move"?-.3:0};
+  }
+  return {action:a,score:Object.values(terms).reduce((a,b)=>a+b,0),terms};
+ });
+ return result.sort((a,b)=>b.score-a.score||a.action.from-b.action.from);
+}
+function baselineAction(t){return baselineEvaluate(t)[0]??null}
+
+
+// Strong training NPC: two-sided public beliefs and approximate one-response lookahead.
+// Neither the opponent's private fleet nor the simulator state is an input.
+const publicCache=new WeakMap();
+const sampleEven=(xs,limit)=>xs.length<=limit?xs:Array.from({length:limit},(_,i)=>xs[Math.floor((i+.5)*xs.length/limit)]);
+function publicTransition(fleet,event,viewer,blocked){
+ if(event.actor!==viewer){
+  return event.type==="attack"?(attackResult(fleet,event.target)===event.result?[damage(fleet,event.target)]:[]):[fleet];
+ }
+ if(event.type==="attack")return !fleet.some(s=>s.hp&&s.cell===event.target)&&fleet.some(s=>s.hp&&neighbor(s.cell,event.target))?[fleet]:[];
+ const out=[],occupied=new Set(fleet.map(s=>s.cell));
+ for(const s of fleet){if(!s.hp)continue;const to=step(s.cell,event.direction,event.distance),mid=step(s.cell,event.direction,1);if(to!==null&&!occupied.has(to)&&!blocked.has(to)&&!blocked.has(mid))out.push(move(fleet,{from:s.cell,to}))}
+ return out;
+}
+function publicBelief(t){
+ const history=t.history,first=history[0];let cached=first&&publicCache.get(first);
+ if(!cached||cached.viewer!==t.viewer||cached.n>history.length||(cached.n&&history[cached.n-1]!==cached.last))cached={viewer:t.viewer,n:0,worlds:initialCandidates(),blocked:new Set()};
+ let worlds=cached.worlds,blocked=new Set(cached.blocked);
+ for(let i=cached.n;i<history.length;i++){
+  const e=history[i],next=new Map();
+  for(const f of worlds)for(const n of publicTransition(f,e,t.viewer,blocked))next.set(key(n),n);
+  worlds=[...next.values()];if(!worlds.length)throw Error("public belief contradiction");
+  if(e.type==="attack"&&e.result==="sunk")blocked.add(e.target);
+ }
+ if(first)publicCache.set(first,{viewer:t.viewer,n:history.length,last:history.at(-1),worlds,blocked});
+ return {worlds,blocked};
+}
+function distribution(worlds){
+ const hit=Array(25).fill(0),sink=Array(25).fill(0),wave=Array(25).fill(0),n=worlds.length||1;
+ for(const f of worlds){let live=0,near=0;for(const s of f)if(s.hp){live|=1<<s.cell;near|=nearMask[s.cell];hit[s.cell]++;if(s.hp===1)sink[s.cell]++}near&=~live;for(let c=0;c<25;c++)if(near&(1<<c))wave[c]++}
+ return {p:hit.map(x=>x/n),k:sink.map(x=>x/n),info:hit.map((x,c)=>entropy([x-sink[c],sink[c],wave[c],n-x-wave[c]],n))};
+}
+const nearMask=CELLS.map(c=>CELLS.reduce((m,b)=>neighbor(c,b)?m|(1<<b):m,0));
+function shootMask(f){let live=0,near=0;for(const s of f)if(s.hp){live|=1<<s.cell;near|=nearMask[s.cell]}return near&~live}
+function chooseInitial(seed=1){
+ // Keep broad coverage while reducing exposure: prefer high mobility and dispersed ships.
+ const random=rng((seed^0x9e3779b9)>>>0),rank=[];
+ for(const f of initialCandidates()){
+  const mask=shootMask(f),coverage=CELLS.filter(c=>mask&(1<<c)).length;
+  const loc=f.map(s=>s.cell),moves=actions(f,new Set()).filter(a=>a.type==="move");
+  const minMob=Math.min(...loc.map(c=>moves.filter(a=>a.from===c).length));
+  let overlap=0;for(const c of CELLS){const count=loc.filter(s=>s===c||neighbor(s,c)).length;overlap+=count*(count-1)/2}
+  const score=.9*coverage+.22*moves.length+.45*minMob-.27*overlap;
+  rank.push({loc,score});
+ }
+ rank.sort((a,b)=>b.score-a.score);return rank[Math.floor(random()*64)].loc;
+}
+function evaluate(t){
+ const list=trackerActions(t);if(!list.length)return [];
+ const own=t.own,worlds=t.candidates,n=worlds.length,enemy=distribution(worlds),pub=publicBelief(t),ahead=totalHP(own)>totalHP(worlds[0]);
+ const enemySample=sampleEven(worlds,96),publicSample=sampleEven(pub.worlds,240),hyp=new Map(),maskNow=shootMask(own);
+ const enemyMasks=enemySample.map(f=>shootMask(f));
+ function visibility(a){
+  const signature=a.type==="attack"?"A"+a.target:a.direction+a.distance;
+  if(hyp.has(signature))return hyp.get(signature);
+  const event={...a,actor:t.viewer},next=new Map();
+  for(const f of publicSample)for(const g of publicTransition(f,event,t.viewer,pub.blocked))next.set(key(g),g);
+  if(!next.size)for(const f of pub.worlds)for(const g of publicTransition(f,event,t.viewer,pub.blocked))next.set(key(g),g);
+  const d=distribution([...next.values()]);hyp.set(signature,d);return d;
+ }
+ function counterRisk(f,vis,a){
+  let loss=0;const live=Array(25).fill(0);for(const s of f)live[s.cell]=s.hp;
+  const pri=vis.p.map((p,c)=>5*p+3*vis.k[c]+.8*vis.info[c]);
+  for(let i=0;i<enemySample.length;i++){
+   let mask=enemyMasks[i];
+   if(a.type==="attack"&&enemySample[i].some(s=>s.cell===a.target&&s.hp===1))mask=shootMask(damage(enemySample[i],a.target));
+   let max=-Infinity;for(let c=0;c<25;c++)if(mask&(1<<c))max=Math.max(max,pri[c]);
+   if(!Number.isFinite(max))continue;
+   let denom=0,damageRisk=0;
+   for(let c=0;c<25;c++)if(mask&(1<<c)){const w=Math.exp(2.2*(pri[c]-max));denom+=w;if(live[c])damageRisk+=w*(1+(live[c]===1?1.05:0))}
+   loss+=damageRisk/denom;
+  }
+  return loss/enemySample.length;
+ }
+ function shotValue(c){return 5.4*enemy.p[c]+3.3*enemy.k[c]+1.2*enemy.info[c]}
+ function opportunity(mask){let best=0;for(let c=0;c<25;c++)if(mask&(1<<c))best=Math.max(best,shotValue(c));return best}
+ const bestNow=opportunity(maskNow),last=t.history.filter(e=>e.actor===t.viewer).at(-1);
+ const attackLook=new Map();
+ function continuation(c){
+  if(attackLook.has(c))return attackLook.get(c);
+  const groups=[[],[],[],[]];
+  for(const f of enemySample){const res=attackResult(f,c);groups[["hit","sunk","wave","miss"].indexOf(res)].push(damage(f,c))}
+  let ev=0;for(let i=0;i<groups.length;i++){const g=groups[i];if(!g.length)continue;const d=distribution(g);let best=0;
+   for(let j=0;j<25;j++)if(maskNow&(1<<j)){// An opponent that was hit may move; discount repeated attacks.
+    const stay=(i===0&&j===c)?.60:.88;
+    best=Math.max(best,stay*(5.4*d.p[j]+3.3*d.k[j])+1.2*d.info[j]);
+   }
+   ev+=g.length/enemySample.length*best;
+  }attackLook.set(c,ev);return ev;
+ }
+ const out=list.map(a=>{
+  const vis=visibility(a),f=a.type==="move"?move(own,a):own,risk=counterRisk(f,vis,a);
+  let terms;
+  if(a.type==="attack"){
+   const c=a.target;
+   terms={damage:5.4*enemy.p[c],sink:3.3*enemy.k[c],information:1.2*enemy.info[c],continuation:.55*continuation(c),counterRisk:-(ahead?5.5:3.3)*risk,tempo:.18,repeat:last?.type==="attack"&&last.target===c&&last.result==="miss"?-.4:0};
+  }else{
+   const next=shootMask(f),coverage=CELLS.filter(c=>next&(1<<c)).length/25;
+   const expose=f.reduce((v,s)=>v+(s.hp?vis.p[s.cell]*(s.hp===1?1.3:1):0),0);
+   terms={continuation:.63*opportunity(next),improvement:.65*(opportunity(next)-bestNow),counterRisk:-(ahead?5.5:3.3)*risk,concealment:-.20*expose,coverage:.6*coverage,overlap:-1.1*enemy.p[a.to],tempo:-.7,repeat:last?.type==="move"?-.25:0};
+  }
+  return {action:a,score:Object.values(terms).reduce((s,x)=>s+x,0),terms};
+ });
+ return out.sort((a,b)=>b.score-a.score||a.action.from-b.action.from);
+}
+function chooseAction(t){return evaluate(t)[0]??null}
+
+/* END GENERATED CORE + AI */
+
+let setup=new Set(), game=null, views=null, selected=null, mode="attack", busy=false, ended=false, deadline=0, timer=null, audit=[], initial=null, last=null, match=0;
+const $=id=>document.getElementById(id),dirs={N:"北",E:"東",S:"南",W:"西"},labels={hit:"命中",sunk:"命中・撃沈",wave:"波高し",miss:"ハズレ"};
+function say(s){$("status").textContent=s}
+function fmt(e){return e.type==="attack"?coord(e.target)+" 攻撃 → "+labels[e.result]:dirs[e.direction]+"へ"+e.distance+"マス移動"}
+function ownCells(){return game?views[0].own: [...setup].map(cell=>({cell,hp:3}))}
+function board(id,renderCell){const root=$(id);root.replaceChildren();for(let i=0;i<36;i++){const y=Math.floor(i/6),x=i%6;if(y===0||x===0){const e=document.createElement("span");e.className="axis";e.textContent=y===0?(x||""):"ABCDE"[y-1];root.append(e);continue}const c=(y-1)*5+x-1;const b=document.createElement("button");b.type="button";b.className="tile";b.setAttribute("aria-label",coord(c));renderCell(b,c);root.append(b)}}
+function render(){
+ const own=ownCells(),t=views?.[0],legal=game&&!ended&&!busy&&game.turn===0?trackerActions(t):[],choices=legal.filter(a=>a.from===selected&&a.type===mode);
+ const active=!ended&&!busy&&game?.turn===0;
+ $("start").disabled=!!game||setup.size!==4;$("random").disabled=!!game;$("first").disabled=!!game;$("attack").disabled=!active;$("move").disabled=!active;$("attack").setAttribute("aria-pressed",String(mode==="attack"));$("move").setAttribute("aria-pressed",String(mode==="move"));
+ $("finish").disabled=!game||ended||busy;$("reveal").hidden=!ended;$("export").disabled=!ended;
+ $("hp").textContent=game?totalHP(own)+" / "+totalHP(t.candidates[0]):"12 / 12";$("count").textContent=t?t.candidates.length.toLocaleString():"—";$("placed").textContent=game?"対戦中":setup.size+" / 4 隻";
+ const show=$("heat").checked,enemyWrecks=new Set(t?.enemyWrecks??[]);
+ $("enemyPanel").hidden=!show;
+ board("own",(b,c)=>{
+  const s=own.find(x=>x.cell===c),wreck=enemyWrecks.has(c),a=choices.find(a=>(a.type==="attack"?a.target:a.to)===c);
+  if(s){b.classList.add(s.hp?"ship":"wreck");b.textContent=s.hp?"HP "+s.hp:"×自"}
+  if(wreck){b.classList.add("enemy-wreck");b.textContent=s?(s.hp?"HP "+s.hp+" / ×敵":"×自・敵"):"×敵"}
+  b.setAttribute("aria-label",coord(c)+(s?(s.hp?" 自軍HP "+s.hp:" 自軍撃沈"):"")+(wreck?" 敵軍撃沈":"")+(a?(a.type==="attack"?" 攻撃可能":" 移動可能"):""));
+  if(selected===c)b.classList.add("selected");if(a)b.classList.add("available");
+  if(last?.type==="attack"&&last.target===c)b.classList.add(last.actor===0?"last-own":"last");
+  b.disabled=game?(!active||(!s?.hp&&!a)):false;
+  b.onclick=()=>{if(!game){if(setup.has(c))setup.delete(c);else if(setup.size<4)setup.add(c);else return;render();return}if(a){human(a);return}if(s?.hp){selected=c;render()}};
+ });
+ if(show){
+  const counts=t?occupancy(t.candidates):Array(25).fill(0);
+  board("enemy",(b,c)=>{
+   const p=t?counts[c]/t.candidates.length:0;
+   if(t){b.style.backgroundColor="rgba(39,157,209,"+(.08+.75*p)+")";b.textContent=Math.round(p*100)+"%"}
+   if(enemyWrecks.has(c)){b.textContent="×敵";b.classList.add("enemy-wreck");b.style.backgroundColor=""}
+   if(last?.actor===0&&last.type==="attack"&&last.target===c)b.classList.add("last-own");
+   b.disabled=true;
+  });
+ }else $("enemy").replaceChildren();
+ $("actions").replaceChildren();for(const a of choices){const b=document.createElement("button");b.textContent=a.type==="attack"?coord(a.target)+" 攻撃":dirs[a.direction]+a.distance+" → "+coord(a.to);b.onclick=()=>human(a);$("actions").append(b)}
+ if(ended)board("truth",(b,c)=>{const s=game.teams[1].find(x=>x.cell===c);b.disabled=true;if(s){b.classList.add(s.hp?"ship":"wreck");b.textContent=s.hp?"HP "+s.hp:"×"}});
+}
+function log(e){const li=document.createElement("li");li.textContent=(e.actor===0?"自軍":"敵AI")+"： "+fmt(e);$("log").prepend(li)}
+function finish(expired,reason){if(ended)return;ended=true;busy=false;clearInterval(timer);const w=outcome(game.teams,expired);say(reason+"　"+(w==="draw"?"引き分け":w===0?"勝利！":w===1?"敗北":"判定なし")+"　HP "+game.teams.map(totalHP).join(" : "));$("review").textContent=audit.map((x,i)=>(i+1)+". "+(x.actor===0?"自軍":"敵AI")+" "+coord(x.action.from)+" → "+coord(x.action.type==="attack"?x.action.target:x.action.to)+(x.decision?" / score "+x.decision.score.toFixed(2)+" / "+JSON.stringify(x.decision.terms):"")).join("\n");render()}
+function tick(){if(!game||ended)return;const sec=Math.max(0,Math.ceil((deadline-Date.now())/1000));$("clock").textContent=String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");if(!sec&&!busy)finish(true,"時間切れ")}
+function apply(a,decision=null){
+ const actor=game.turn,next=play(game,a),e=next.history.at(-1);
+ const nextViews=views.map((t,v)=>record(t,e,v===actor?a:null));game=next;views=nextViews;last=e;audit.push({actor,action:a,event:e,decision});log(e);
+ if(outcome(game.teams)!==null){finish(false,"全滅");return}if(Date.now()>=deadline){finish(true,"時間切れ");return}
+}
+function aiTurn(){if(ended)return;busy=true;say("強化NPCが思考中…");render();const ticket=match;setTimeout(()=>{if(ticket!==match||ended)return;try{if(Date.now()>=deadline){finish(true,"時間切れ");return}const d=chooseAction(views[1]);if(!d){finish(true,"合法手なし（練習用HP判定）");return}if(Date.now()>=deadline){finish(true,"時間切れ");return}apply(d.action,d);if(ended)return;busy=false;selected=null;say("あなたの手番：自軍の艦を選択");render();if(!trackerActions(views[0]).length)finish(true,"合法手なし（練習用HP判定）")}catch(e){busy=false;ended=true;clearInterval(timer);say("エラー："+e.message+"。リセットしてください");$("finish").disabled=true}},60)}
+function human(a){if(!a||busy||ended||game?.turn!==0)return;try{if(Date.now()>=deadline){finish(true,"時間切れ");return}apply(a);if(!ended)aiTurn()}catch(e){say("エラー："+e.message)}}
+function start(){if(setup.size!==4||game)return;const seed=(Date.now()^Math.floor(Math.random()*0xffffffff))>>>0,enemy=chooseInitial(seed),first=$("first").value==="ai"?1:0;initial={human:[...setup],enemy,seed,first};game=createGame(initial.human,enemy,first);views=[createTracker(initial.human,0,first),createTracker(enemy,1,first)];deadline=Date.now()+20*60*1000;selected=null;say("あなたの手番：自軍の艦を選択");render();tick();timer=setInterval(tick,250);if(first===1)aiTurn()}
+function reset(){if(game&&!ended&&!confirm("対戦を中断しますか？"))return;match++;clearInterval(timer);setup=new Set();game=null;views=null;selected=null;mode="attack";busy=false;ended=false;last=null;audit=[];initial=null;$("log").replaceChildren();$("review").textContent="";$("clock").textContent="20:00";say("自軍の初期配置を4マス選択してください");render()}
+$("start").onclick=start;$("random").onclick=()=>{setup=new Set();while(setup.size<4)setup.add(Math.floor(Math.random()*25));render()};$("reset").onclick=reset;$("attack").onclick=()=>{mode="attack";render()};$("move").onclick=()=>{mode="move";render()};$("heat").onchange=render;$("finish").onclick=()=>{if(confirm("練習を終了し、現在のHPで判定しますか？"))finish(true,"練習終了")};$("export").onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({initial,audit,final:game.teams},null,2)],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="submarine-match.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};render();
+
+</script></body></html>

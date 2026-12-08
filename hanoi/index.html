@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b130f">
+<meta name="description" content="ハノイの塔・MC問題・潜水艦撃沈ゲームを同じページで遊べる認知科学コーナー。">
+<title>認知科学コーナー | MIOGameTools</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font-family:system-ui,"Yu Gothic UI",sans-serif;color:#fff0df;background:#1b130f}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 48% 0%,#62351e 0%,transparent 62%),#1b130f}
+main{width:min(940px,calc(100% - 32px));margin:auto;padding:24px 0 36px}
+.nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:24px;font-size:12px;color:#d3b9a5}
+.nav a{color:#e9a365;text-decoration:none}.nav a:hover,.nav a:focus-visible{text-decoration:underline}.nav .slash{opacity:.38}
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px;scroll-margin-top:18px}
+.hero>div{min-width:0}
+.eyebrow{font-size:11px;letter-spacing:.24em;font-weight:800;color:#e9a365;margin:0 0 8px}
+.hero h1,.mc-section .hero h2{font-size:clamp(29px,4vw,52px);letter-spacing:-.05em;margin:0;line-height:1.18}
+.hero .hero-description{margin-top:10px;font-size:14px}
+.hero-badge{font-size:11px;letter-spacing:.12em;border:1px solid #80553b;color:#e9a365;padding:10px 14px;border-radius:999px;background:#49301f;text-decoration:none;white-space:nowrap}
+.hero-badge:hover,.hero-badge:focus-visible{border-color:#e9a365;outline:2px solid #e9a365;outline-offset:2px}
+@media(max-width:600px){.hero{gap:12px}.hero-badge{padding:7px 11px}}
+p{margin:0;color:#d3b9a5;line-height:1.65}
+.panel{background:linear-gradient(150deg,#362318,#2b1d15);border:1px solid #67432d;border-radius:20px;overflow:hidden;box-shadow:0 24px 55px #0004}
+.toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:17px clamp(12px,3vw,26px);border-bottom:1px solid #67432d}
+.controls,.scores{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.scores{gap:22px;font-variant-numeric:tabular-nums}
+.meter{display:flex;align-items:baseline;gap:8px;color:#dcc3ae;font-size:13px}
+strong{font-size:22px;color:#fff}
+select,button{font:inherit;color:inherit}
+select,#reset{background:#49301f;border:1px solid #80553b;border-radius:8px;padding:8px 11px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:2px solid #ffe0ad;outline-offset:3px}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(4px,1.5vw,14px);padding:clamp(8px,3vw,26px)}
+.tower{position:relative;height:clamp(224px,34vw,316px);display:grid;grid-template-rows:1fr auto;gap:14px;padding:10px clamp(4px,1.6vw,16px) 12px;background:#21170f;border:1px solid #67432d;border-radius:13px;cursor:pointer;min-width:0}
+.tower:hover{background:#3a2518}
+.tower.selected{border-color:#ffc080;background:#50301d}
+.tower.target{border-color:#698f86}
+.tower[aria-disabled=true]{cursor:default}
+.stage{position:relative;display:flex;flex-direction:column-reverse;align-items:center;gap:3px;padding-bottom:8px;isolation:isolate}
+.board.dense .tower{height:330px}
+.board.dense .stage{gap:2px}
+.board.dense .disk{height:11px;border-radius:3px}
+.stage::before,.stage::after{content:"";position:absolute;background:#916343;z-index:-1}
+.stage::before{width:7px;top:6%;bottom:3px;left:50%;transform:translateX(-50%);border-radius:6px 6px 0 0}
+.stage::after{width:100%;height:7px;bottom:0;border-radius:4px}
+.disk{width:var(--width);height:clamp(15px,2.6vw,24px);border-radius:5px;background:var(--color);box-shadow:inset 0 2px #fff5,inset 0 -3px #0002,0 2px 4px #0005}
+.selected .disk:last-child{transform:translateY(-5px);outline:2px solid #fff2d1;outline-offset:2px}
+.name{display:flex;align-items:center;justify-content:center;gap:6px;font-size:clamp(11px,2.4vw,15px);white-space:nowrap}
+.name b{color:#e9a365}
+.status{padding:14px clamp(12px,3vw,26px);border-top:1px solid #67432d;min-height:56px}
+.status.error{color:#ffb9a5}.status.win{color:#a7edd1;font-weight:750;background:#19332d}
+footer{margin-top:15px;font-size:13px}
+
+/* MC river crossing */
+.mc-section{margin-top:clamp(52px,9vw,90px);scroll-margin-top:18px}
+
+.mc-section select,.mc-btn{background:#49301f;border:1px solid #80553b;border-radius:8px;padding:9px 12px;cursor:pointer}
+.mc-btn:disabled,.mc-section select:disabled{opacity:.38;cursor:not-allowed}
+.mc-section .mc-board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);gap:5px;padding:clamp(8px,2.7vw,22px);align-items:stretch}
+.mc-bank,.mc-water{min-width:0;border-radius:13px;min-height:216px;position:relative;display:flex;flex-direction:column}
+.mc-bank{background:#30271b;border:1px solid #6f6040;padding:10px 6px}
+.mc-bank.active{border-color:#e4ae71}
+.mc-water{background:repeating-linear-gradient(0deg,#1c3c4f 0,#1c3c4f 18px,#214357 19px,#214357 20px);border:1px solid #345269;justify-content:center;padding:8px 4px;overflow:hidden}
+.mc-label{text-align:center;color:#f5e5d4;font-size:13px;font-weight:700;white-space:nowrap}
+.mc-count{text-align:center;font-size:11px;color:#d3b9a5;margin-top:4px}
+.mc-people{display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:3px;flex:1;padding:8px 0}
+.mc-person{background:none;border:0;display:grid;place-items:center;width:clamp(27px,5.7vw,45px);height:clamp(29px,5.7vw,45px);border-radius:7px;padding:3px;cursor:pointer}
+.mc-person:enabled:hover,.mc-person:focus-visible{background:#ffffff18}
+.mc-person:disabled{cursor:default;opacity:.72}
+.mc-shape{display:block;width:clamp(15px,3vw,25px);height:clamp(15px,3vw,25px);flex-shrink:0;background:#80bce6;box-shadow:0 0 0 1px #ffffff44}
+.mc-shape.m{border-radius:50%}
+.mc-shape.c{background:#f0b074;transform:rotate(45deg);border-radius:2px;width:clamp(13px,2.7vw,22px);height:clamp(13px,2.7vw,22px)}
+.mc-boat{position:absolute;top:50%;width:min(70%,175px);margin:0;transition:left .38s ease-in-out,transform .38s ease-in-out;display:grid;justify-items:center}
+.mc-boat.left{left:6px;transform:translate(0,-50%)}.mc-boat.right{left:calc(100% - 6px);transform:translate(-100%,-50%)}
+.mc-seats{width:100%;display:grid;grid-template-columns:repeat(var(--mc-cols,3),minmax(0,1fr));gap:2px;align-items:center;justify-items:center}
+.mc-seat{width:100%;height:39px;display:grid;place-items:center;border:1px dashed #a9c3d0;border-radius:8px;background:#162c3a;padding:2px;cursor:pointer}
+.mc-seat:disabled{cursor:default}
+.mc-seat .mc-shape{width:clamp(12px,2.5vw,22px);height:clamp(12px,2.5vw,22px)}
+.mc-hull{width:100%;height:30px;background:#e9a365;clip-path:polygon(0 0,100% 0,82% 100%,18% 100%);margin-top:3px}
+.mc-boat-caption{text-align:center;font-size:11px;color:#d5e3ed;margin-top:7px;white-space:nowrap}
+.mc-actions{display:flex;gap:8px;flex-wrap:wrap;padding:0 clamp(8px,2.7vw,22px) 17px}
+.mc-actions .mc-btn{flex:1;min-width:100px}
+.mc-actions .primary{background:#e9a365;color:#26170d;font-weight:750;border-color:#e9a365}
+.mc-legend{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:13px 0;font-size:13px;color:#d3b9a5}
+.mc-legend span{display:inline-flex;align-items:center;gap:8px}
+.mc-legend .mc-shape{width:14px;height:14px}
+.mc-section .status.error{background:#352429;color:#ffb9a5}
+.mc-section .mc-bad{border-color:#f08b83!important;background-color:#492b2b}
+.mc-section .mc-locked .mc-bank:not(.mc-bad),.mc-section .mc-locked .mc-water:not(.mc-bad){filter:grayscale(.85)}
+@media(max-width:420px){.mc-seats{grid-template-columns:repeat(var(--mc-mobile-cols,3),minmax(0,1fr))}.mc-section .toolbar{gap:12px}.mc-section .scores{gap:12px}.mc-bank,.mc-water{min-height:206px}.mc-label{font-size:12px}.mc-person{width:27px;height:32px}.mc-seat{height:34px}.mc-hull{height:24px}}
+@media(prefers-reduced-motion:reduce){.mc-boat{transition:none}}
+
+
+.cognitive-nav{display:flex;gap:9px;flex-wrap:wrap;margin:0 0 25px}
+.cognitive-nav a{color:#ffddbe;background:#3a261c;border:1px solid #80553b;padding:9px 14px;border-radius:999px;text-decoration:none;font-size:13px;font-weight:700}
+.cognitive-nav a:hover,.cognitive-nav a:focus-visible{outline:2px solid #e9a365;outline-offset:2px}
+.sub-section{margin-top:48px;padding-top:25px;border-top:1px solid #80553b;scroll-margin-top:18px}
+.sub-section h2{font-size:clamp(27px,4vw,44px);margin:0 0 8px}
+.sub-frame{display:block;width:100%;height:1000px;border:1px solid #31516a;border-radius:16px;background:#071523;margin-top:16px}
+.sub-section a{color:#e9a365}
+</style>
+</head>
+<body>
+<main>
+<nav class="nav" aria-label="パンくずリスト"><a href="../">MIOGameTools</a><span class="slash" aria-hidden="true">/</span><span>認知科学コーナー</span></nav>
+<nav class="cognitive-nav" id="cognitive-nav" aria-label="ゲーム一覧"><a href="#hanoi-game">ハノイの塔</a><a href="#mc-game">MC問題</a><a href="#submarine-game">潜水艦撃沈ゲーム</a></nav>
+<header class="hero" id="hanoi-game">
+  <div><p class="eyebrow">COGNITIVE SCIENCE · TOWER OF HANOI</p><h1>ハノイの塔</h1><p class="hero-description">左の塔にある円盤を、すべて右の塔へ移そう。</p></div>
+  <a class="hero-badge" href="#mc-game">MC問題へ ↓</a>
+</header>
+<section class="panel" aria-label="ゲーム盤">
+<div class="toolbar">
+<div class="controls"><label for="count">円盤の枚数</label><select id="count" aria-label="円盤の枚数"></select><button id="reset" type="button">↺ リセット</button></div>
+<div class="scores"><span class="meter">手数 <strong id="moves">0</strong></span><span class="meter">最短手数 <strong id="minimum">7</strong></span></div>
+</div>
+<div class="board">
+<button type="button" class="tower"><span class="stage" aria-hidden="true"></span><span class="name"><b>P1</b> スタート</span></button>
+<button type="button" class="tower"><span class="stage" aria-hidden="true"></span><span class="name"><b>P2</b> 中継</span></button>
+<button type="button" class="tower"><span class="stage" aria-hidden="true"></span><span class="name"><b>P3</b> ゴール</span></button>
+</div>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+</section>
+<footer><p>塔をクリックして一番上の円盤を選び、移動先の塔をクリック。大きい円盤は小さい円盤の上に置けません。</p></footer>
+
+<section class="mc-section" id="mc-game" aria-labelledby="mc-title">
+<header class="hero">
+  <div><p class="eyebrow">COGNITIVE SCIENCE · MISSIONARIES &amp; CANNIBALS</p><h2 id="mc-title">MC問題</h2><p class="hero-description">全員を左岸から右岸へ。丸とひし形の人数に気をつけながら、船で川を渡ろう。</p></div>
+  <a class="hero-badge" href="#hanoi-game">ハノイの塔へ ↑</a>
+</header>
+<div class="panel">
+<div class="toolbar">
+<div class="controls"><label for="mc-count">各人数</label><select id="mc-count"><option value="1">1人ずつ</option><option value="2">2人ずつ</option><option value="3" selected>3人ずつ</option><option value="4">4人ずつ</option><option value="5">5人ずつ</option></select><label for="mc-capacity">船の定員</label><select id="mc-capacity" aria-label="船の定員"><option value="2" selected>2人</option><option value="3">3人</option><option value="4">4人</option><option value="5">5人</option></select><button id="mc-reset" class="mc-btn" type="button">↺ リセット</button></div>
+<div class="scores"><span class="meter">手数 <strong id="mc-moves">0</strong></span><span class="meter">最短手数 <strong id="mc-min">11</strong></span></div>
+</div>
+<div class="mc-board" id="mc-board">
+<div class="mc-bank" id="mc-left"><div class="mc-label">左岸</div><div class="mc-count" id="mc-left-count"></div><div class="mc-people" id="mc-left-people"></div></div>
+<div class="mc-water" id="mc-water"><div class="mc-boat left" id="mc-boat"><div class="mc-seats" id="mc-seats"></div><div class="mc-hull" aria-hidden="true"></div><div class="mc-boat-caption" id="mc-boat-caption"></div></div></div>
+<div class="mc-bank" id="mc-right"><div class="mc-label">右岸</div><div class="mc-count" id="mc-right-count"></div><div class="mc-people" id="mc-right-people"></div></div>
+</div>
+<div class="mc-actions"><button class="mc-btn" type="button" id="mc-undo">↶ 一手戻す</button><button class="mc-btn primary" type="button" id="mc-cross">出航 →</button></div>
+<p id="mc-status" class="status" role="status" aria-live="polite"></p>
+</div>
+<div class="mc-legend"><span><i class="mc-shape m" aria-hidden="true"></i>丸：宣教師</span><span><i class="mc-shape c" aria-hidden="true"></i>ひし形：人喰い人種</span><span id="mc-capacity-label">定員：2人</span></div>
+<p>人数と定員を変えると最初から始まります。「解なし」はその設定ではゴールに到達できないことを示します。船のいる岸の図形をタップして乗船。船内の図形をタップすると降ろせます。「出航」で対岸へ移動し、全員が降ります。丸が1個以上ある場所でひし形が丸より多くなると失敗（丸が0個なら安全）。岸・船内の両方を判定します。失敗後は「一手戻す」でやり直せます。</p>
+</section>
+
+<section class="sub-section" id="submarine-game" aria-labelledby="submarine-title">
+  <header class="hero"><div><p class="eyebrow">COGNITIVE SCIENCE · SUBMARINE</p><h2 id="submarine-title">潜水艦撃沈ゲーム</h2><p class="hero-description">5×5の海域で4隻の潜水艦を指揮し、CPUと対戦しよう。</p></div><a class="hero-badge" href="#cognitive-nav">ゲーム一覧へ ↑</a></header>
+  <p><a href="../submarine/index.html" target="_blank" rel="noopener noreferrer">単独画面で開く ↗</a></p>
+  <iframe id="submarine-frame" class="sub-frame" src="../submarine/index.html" title="潜水艦撃沈ゲーム CPU対戦" loading="lazy"></iframe>
+</section>
+</main>
+<script>
+const count = document.querySelector('#count');
+const moveDisplay = document.querySelector('#moves');
+const minimumDisplay = document.querySelector('#minimum');
+const status = document.querySelector('#status');
+const board = document.querySelector('.board');
+const buttons = [...document.querySelectorAll('.tower')];
+const colors = ['#ffe3a4','#efaa79','#e17e83','#b48bcf','#819bdc','#63adca','#60bdad','#a5c47b'];
+const maxDisks = 20;
+const numberFormat = new Intl.NumberFormat('ja-JP');
+const names = ['P1（スタート）','P2（中継）','P3（ゴール）'];
+let towers, selected, moves, won, minimum;
+
+for (let size = 1; size <= maxDisks; size++) {
+  const option = document.createElement('option');
+  option.value = size;
+  option.textContent = size + '枚';
+  count.append(option);
+}
+count.value = '3';
+
+function report(message, kind = '') {
+  status.className = 'status ' + kind;
+  status.textContent = message;
+}
+
+function render() {
+  moveDisplay.textContent = numberFormat.format(moves);
+  minimumDisplay.textContent = numberFormat.format(minimum);
+  buttons.forEach((button, index) => {
+    const stack = towers[index];
+    const isSelected = selected === index;
+    const top = stack.at(-1);
+    const moving = selected === null ? undefined : towers[selected].at(-1);
+    button.classList.toggle('selected', isSelected);
+    button.classList.toggle('target', !isSelected && moving !== undefined && (top === undefined || moving < top));
+    button.setAttribute('aria-pressed', isSelected);
+    button.setAttribute('aria-disabled', won);
+    button.setAttribute('aria-label', names[index] + '、' + (top === undefined ? '空' : stack.length + '枚、一番上の円盤のサイズ ' + top));
+    const disks = stack.map(size => {
+      const disk = document.createElement('span');
+      disk.className = 'disk';
+      disk.style.setProperty('--color', colors[(size - 1) % colors.length]);
+      disk.style.setProperty('--width', (34 + 60 * (size - 1) / Math.max(1, Number(count.value) - 1)) + '%');
+      return disk;
+    });
+    button.querySelector('.stage').replaceChildren(...disks);
+  });
+}
+
+function reset() {
+  const size = Number(count.value);
+  board.classList.toggle('dense', size > colors.length);
+  towers = [Array.from({length: size}, (_, index) => size - index), [], []];
+  selected = null;
+  moves = 0;
+  won = false;
+  minimum = 2 ** size - 1;
+  report('移動する円盤のある塔を選んでください。');
+  render();
+}
+
+function choose(index) {
+  if (won) return;
+  const destination = towers[index];
+  if (selected === index) {
+    selected = null;
+    report('選択を解除しました。');
+  } else if (selected === null) {
+    if (!destination.length) {
+      report('この塔には円盤がありません。', 'error');
+      return;
+    }
+    selected = index;
+    report(names[index] + 'の円盤を選択中。移動先を選んでください。');
+  } else {
+    const source = towers[selected];
+    if (source.at(-1) > destination.at(-1)) {
+      report('大きい円盤は小さい円盤の上に置けません。別の塔を選んでください。', 'error');
+      return;
+    }
+    destination.push(source.pop());
+    selected = null;
+    moves++;
+    won = towers[2].length === Number(count.value);
+    if (won) {
+      report(moves === minimum ? '最短の ' + numberFormat.format(moves) + ' 手でクリア！' : numberFormat.format(moves) + ' 手でクリア！ 最短は ' + numberFormat.format(minimum) + ' 手です。', 'win');
+    } else {
+      report('移動する円盤のある塔を選んでください。');
+    }
+  }
+  render();
+}
+
+buttons.forEach((button, index) => button.addEventListener('click', () => choose(index)));
+count.addEventListener('change', reset);
+document.querySelector('#reset').addEventListener('click', reset);
+reset();
+</script>
+<script>
+function mcSafe(m,c){return m===0||m>=c}
+function mcStep(n,capacity,s,m,c){
+  const available=s.side===0?[s.m,s.c]:[n-s.m,n-s.c];
+  if(!Number.isInteger(m)||!Number.isInteger(c)||m<0||c<0||m+c<1||m+c>capacity||m>available[0]||c>available[1])return null;
+  const sign=s.side===0?-1:1;
+  const next={m:s.m+sign*m,c:s.c+sign*c,side:1-s.side,moves:s.moves+1};
+  const departure=[available[0]-m,available[1]-c];
+  const errors=[];
+  if(!mcSafe(...departure))errors.push(s.side===0?'左岸':'右岸');
+  if(!mcSafe(m,c))errors.push('船内');
+  if(!mcSafe(next.m,next.c)&&!errors.includes('左岸'))errors.push('左岸');
+  if(!mcSafe(n-next.m,n-next.c)&&!errors.includes('右岸'))errors.push('右岸');
+  return {next,errors};
+}
+function mcMinimum(n,capacity){
+  const queue=[{m:n,c:n,side:0,moves:0}],seen=new Set([n+','+n+',0']);
+  for(let i=0;i<queue.length;i++){
+    const s=queue[i];
+    if(s.m===0&&s.c===0&&s.side===1)return s.moves;
+    for(let m=0;m<=capacity;m++)for(let c=0;c<=capacity-m;c++){
+      const x=mcStep(n,capacity,s,m,c);if(!x||x.errors.length)continue;
+      const t=x.next,key=[t.m,t.c,t.side].join(',');
+      if(!seen.has(key)){seen.add(key);queue.push(t)}
+    }
+  }
+  return null;
+}
+function mcUI(){
+  const $=id=>document.getElementById(id);
+  const count=$('mc-count'),capacitySelect=$('mc-capacity'),resetButton=$('mc-reset'),undo=$('mc-undo'),cross=$('mc-cross');
+  let n,capacity,minimum,state,history,load,failed,won;
+  function report(message,kind=''){$('mc-status').textContent=message;$('mc-status').className='status '+kind}
+  function shape(type){const i=document.createElement('span');i.className='mc-shape '+type;i.setAttribute('aria-hidden','true');return i}
+  function tally(){return [load.filter(x=>x==='m').length,load.filter(x=>x==='c').length]}
+  function people(side,m,c,enabled){
+    const parent=$(side===0?'mc-left-people':'mc-right-people');
+    const caption=$(side===0?'mc-left-count':'mc-right-count');caption.textContent='丸 '+m+' / ひし形 '+c;
+    const nodes=[];
+    for(const [type,size,label] of [['m',m,'丸'],['c',c,'ひし形']])for(let i=0;i<size;i++){
+      const b=document.createElement('button');b.type='button';b.className='mc-person';b.disabled=!enabled;b.setAttribute('aria-label',label+'を乗船させる');b.append(shape(type));
+      b.addEventListener('click',()=>{if(failed||won||state.side!==side||load.length>=capacity)return;load.push(type);report('乗員を選択中。出航ボタンで川を渡ります。');render()});nodes.push(b);
+    }
+    parent.replaceChildren(...nodes);
+  }
+  function render(){
+    const locked=!!failed||won;
+    const [m,c]=tally();
+    const left=[state.m,state.c],right=[n-state.m,n-state.c];
+    if(!failed){const source=state.side===0?left:right;source[0]-=m;source[1]-=c}
+    else if(failed.atDeparture){const source=state.side===0?left:right;source[0]-=m;source[1]-=c}
+    people(0,...left,!locked&&state.side===0&&load.length<capacity);people(1,...right,!locked&&state.side===1&&load.length<capacity);
+    $('mc-left').classList.toggle('active',state.side===0&&!locked);
+    $('mc-right').classList.toggle('active',state.side===1&&!locked);
+    $('mc-left').classList.toggle('mc-bad',!!failed&&failed.errors.includes('左岸'));
+    $('mc-right').classList.toggle('mc-bad',!!failed&&failed.errors.includes('右岸'));
+    $('mc-water').classList.toggle('mc-bad',!!failed&&failed.errors.includes('船内'));
+    $('mc-board').classList.toggle('mc-locked',!!failed);
+    $('mc-boat').className='mc-boat '+(state.side===0?'left':'right');
+    $('mc-boat-caption').textContent=(state.side===0?'左岸':'右岸')+' ・ '+load.length+'/'+capacity;
+    $('mc-capacity-label').textContent='定員：'+capacity+'人';
+    $('mc-seats').style.setProperty('--mc-cols',capacity);
+    $('mc-seats').style.setProperty('--mc-mobile-cols',Math.min(capacity,3));
+    const seats=[];
+    for(let i=0;i<capacity;i++){const b=document.createElement('button');b.type='button';b.className='mc-seat';b.disabled=locked||!load[i];b.setAttribute('aria-label',load[i]?(load[i]==='m'?'丸':'ひし形')+'を降ろす':'空席');if(load[i])b.append(shape(load[i]));b.addEventListener('click',()=>{if(locked)return;load.splice(i,1);report('乗員を選択してください。');render()});seats.push(b)}
+    $('mc-seats').replaceChildren(...seats);
+    $('mc-moves').textContent=state.moves;
+    $('mc-min').textContent=minimum??'解なし';
+    count.disabled=!!failed;capacitySelect.disabled=!!failed;resetButton.disabled=!!failed;
+    undo.disabled=history.length===0;
+    cross.disabled=locked||load.length===0;
+    cross.textContent=state.side===0?'出航 →':'← 出航';
+  }
+  function resetGame(){n=Number(count.value);capacity=Number(capacitySelect.value);minimum=mcMinimum(n,capacity);state={m:n,c:n,side:0,moves:0};history=[];load=[];failed=null;won=false;report(minimum===null?'この人数・定員の組み合わせには解がありません。自由に試すことはできます。':'左岸から船に乗せる図形を選んでください。');render()}
+  function move(){
+    if(failed||won||!load.length)return;
+    const [m,c]=tally(),result=mcStep(n,capacity,state,m,c);if(!result)return;
+    history.push({...state});
+    if(result.errors.length){
+      const available=state.side===0?[state.m,state.c]:[n-state.m,n-state.c];
+      const atDeparture=!mcSafe(available[0]-m,available[1]-c)||!mcSafe(m,c);
+      failed={errors:result.errors,atDeparture};
+      if(atDeparture)state={...state,moves:state.moves+1};else{state=result.next;load=[]}
+      report('アウト！ '+result.errors.join('・')+'でひし形が丸を上回りました。一手戻してください。','error');
+    }else{
+      state=result.next;load=[];won=state.m===0&&state.c===0&&state.side===1;
+      report(won?(state.moves===minimum?'最短 '+state.moves+' 手でクリア！':state.moves+' 手でクリア！'):'到着！ 次に乗せる図形を選んでください。',won?'win':'');
+    }
+    render();
+  }
+  function back(){if(!history.length)return;state=history.pop();load=[];failed=null;won=false;report('一手戻しました。乗員を選んでください。');render()}
+  count.addEventListener('change',resetGame);capacitySelect.addEventListener('change',resetGame);resetButton.addEventListener('click',resetGame);cross.addEventListener('click',move);undo.addEventListener('click',back);resetGame();
+}
+mcUI();
+</script>
+
+<script>
+(() => {
+  const frame = document.getElementById('submarine-frame');
+  let observer;
+  frame.addEventListener('load', () => {
+    if (observer) observer.disconnect();
+    try {
+      const doc = frame.contentDocument;
+      const main = doc && doc.querySelector('main');
+      if (!main) return;
+      const nav = main.querySelector('nav');
+      if (nav) nav.hidden = true;
+      const fit = () => {
+        const height = Math.ceil(main.getBoundingClientRect().height) + 4;
+        if (height > 0) frame.style.height = height + 'px';
+      };
+      fit();
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(fit);
+        observer.observe(main);
+      }
+    } catch (_) {
+      // ローカルファイルなどで同一オリジンアクセス不可なら枠内スクロールで操作できる。
+    }
+  });
+})();
+</script>
+</body>
+</html>
