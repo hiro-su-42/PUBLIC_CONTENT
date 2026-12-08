@@ -2,7 +2,7 @@
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SUBMARINE / 対戦訓練</title><style>
 *{box-sizing:border-box}body{margin:0;background:#071523;color:#e9f3fb;font-family:system-ui,sans-serif;line-height:1.5}main{max-width:940px;margin:auto;padding:20px}h1{font-size:clamp(24px,5vw,40px);margin:4px 0}h2{font-size:17px;margin:0 0 10px}.tag{letter-spacing:.17em;color:#7dc9f3;font-size:12px;font-weight:bold}.muted{color:#a2b8ca;font-size:13px}.panel{padding:16px;border:1px solid #31516a;border-radius:14px;background:#102438;margin:12px 0}.stats,.buttons,.boards{display:flex;gap:10px;flex-wrap:wrap}.stats>div{flex:1;min-width:110px}.stats strong{display:block;font-size:24px;font-variant-numeric:tabular-nums}.boards>section{flex:1;min-width:min(100%,300px)}button,select{font:inherit;border:1px solid #517790;border-radius:8px;background:#1a3a51;color:#fff;padding:8px 12px;cursor:pointer}button:disabled{opacity:.65;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #f9c76b;outline-offset:2px}button[aria-pressed=true],#start{background:#17648c}.board{display:grid;grid-template-columns:22px repeat(5,minmax(0,1fr));gap:4px;max-width:400px;margin:auto}.axis{display:grid;place-items:center;font-size:12px;color:#b5cfe1}.tile{aspect-ratio:1;padding:0;border-radius:5px;background:#142e44;font-size:clamp(12px,2.8vw,15px);font-weight:bold}.tile.ship{background:#246f72}.tile.wreck{background:#4a4f57}.tile.enemy-wreck{background:#68434b;color:#ffe0df}.tile.ship.enemy-wreck{background:linear-gradient(145deg,#246f72 66%,#68434b 66%);font-size:clamp(10px,2.4vw,13px)}.boards>[hidden]{display:none}.tile.last-own{box-shadow:inset 0 0 0 3px #7dc9f3}.tile.available{cursor:pointer}#enemy .tile{cursor:default}.tile.selected{outline:3px solid #f9c76b}.tile.available{border:2px solid #85e4b1;opacity:1}.tile.last{box-shadow:inset 0 0 0 3px #ef997a}.tile:disabled{opacity:1}.log{max-height:250px;overflow:auto;padding-left:24px}.log li{padding:5px;border-bottom:1px solid #28445a}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}label{display:inline-flex;gap:6px;align-items:center}.status{color:#a5e9c2;font-weight:600;margin:12px 0}details{margin-top:10px}summary{cursor:pointer}
 </style></head><body><main>
-<nav aria-label="関連ゲーム" style="margin-bottom:12px"><a style="color:#7dc9f3" href="../hanoi/">認知科学パズルへ戻る</a></nav><div class="tag">MIO GAME TOOLS / COGNITIVE SCIENCE</div><h1>SUBMARINE</h1><p class="muted">潜水艦撃沈ゲーム・手動対AIの練習環境。敵は公開観測と自軍情報だけで行動します。</p>
+<nav aria-label="関連ゲーム" style="margin-bottom:12px"><a style="color:#7dc9f3" href="../hanoi/">認知科学パズルへ戻る</a></nav><div class="tag">MIO GAME TOOLS / COGNITIVE SCIENCE</div><h1>SUBMARINE</h1><p class="muted">潜水艦撃沈ゲーム・練習専用AI（仮想対戦探索）。敵は公開観測と自軍情報だけで行動します。授業提出用の戦術コードではありません。</p>
 <section class="panel stats"><div><span class="muted">残り時間</span><strong id="clock">20:00</strong></div><div><span class="muted">残存HP（自軍 / 敵）</span><strong id="hp">12 / 12</strong></div><div><span class="muted">敵状態候補数</span><strong id="count">—</strong></div></section>
 <section class="panel"><div class="buttons"><button id="random">ランダム配置</button><label>先攻 <select id="first"><option value="human">自軍</option><option value="ai">敵AI</option></select></label><button id="start">対戦開始</button><button id="reset">リセット</button></div><p id="status" class="status" role="status">自軍の初期配置を4マス選択してください</p><div class="buttons"><button id="attack" aria-pressed="true">攻撃</button><button id="move" aria-pressed="false">移動</button><label><input id="heat" type="checkbox">候補割合を表示</label></div>
 <div class="boards"><section><h2>自軍海域 <span class="muted" id="placed"></span></h2><div class="board" id="own"></div></section><section id="enemyPanel" hidden><h2>敵軍海域（推定）</h2><div class="board" id="enemy"></div></section></div>
@@ -225,7 +225,90 @@ function evaluate(t){
  });
  return out.sort((a,b)=>b.score-a.score||a.action.from-b.action.from);
 }
-function chooseAction(t){return evaluate(t)[0]??null}
+// Practice-only information-set rollouts. All sampled worlds are hypotheses from the tracker.
+// The simulated opponent chooses using its own hypothetical fleet and public observations,
+// never the true hidden fleet of the live game. No opponent profiling or persistent learning.
+function previousAction(t){return evaluate(t)[0]??null}
+function rolloutEvaluate(t){
+ const prior=evaluate(t);if(prior.length<2)return prior;
+ const own=t.own,pub=publicBelief(t),ahead=totalHP(own)>totalHP(t.candidates[0]);
+ const sample=sampleEven(t.candidates,120),publicSample=sampleEven(pub.worlds,160);
+ const worldPrior=distribution(t.candidates);
+ const unique=new Set(),short=[];
+ for(const d of prior){
+  const a=d.action,s=a.type==="attack"?"A"+a.target:"M"+a.from+":"+a.to;
+  if(!unique.has(s)){unique.add(s);short.push(d)}
+  if(short.length>=12)break;
+ }
+ for(const type of ["attack","move"]){const d=prior.find(x=>x.action.type===type);if(d&&!short.includes(d))short.push(d)}
+ const visCache=new Map();
+ function visibility(a){
+  const sig=a.type==="attack"?"A"+a.target:a.direction+a.distance;
+  if(visCache.has(sig))return visCache.get(sig);
+  const next=new Map(),event={...a,actor:t.viewer};
+  for(const f of publicSample)for(const g of publicTransition(f,event,t.viewer,pub.blocked))next.set(key(g),g);
+  if(!next.size)for(const f of pub.worlds)for(const g of publicTransition(f,event,t.viewer,pub.blocked))next.set(key(g),g);
+  const fs=[...next.values()],d=distribution(fs),reach=Array(25).fill(0);
+  for(const f of fs){const mask=shootMask(f);for(let c=0;c<25;c++)if(mask&(1<<c))reach[c]++}
+  d.reach=reach.map(x=>x/Math.max(1,fs.length));visCache.set(sig,d);return d;
+ }
+ const bestShot=(f,values)=>{const mask=shootMask(f);let best=0;for(let c=0;c<25;c++)if(mask&(1<<c))best=Math.max(best,values[c]);return best};
+ function reply(f,vis,blocked,a,hit,random){
+  const list=actions(f,blocked);if(!list.length)return null;
+  const values=vis.p.map((p,c)=>5.3*p+2.8*vis.k[c]+.8*vis.info[c]);
+  const danger=g=>g.reduce((sum,s)=>sum+(s.hp?vis.reach[s.cell]*(s.hp===1?1.3:1):0),0);
+  const oldDanger=danger(f),oldBest=bestShot(f,values);
+  let best=-Infinity,pick=null,seen=new Set();
+  for(const r of list){
+   const id=r.type==="attack"?"A"+r.target:"M"+r.from+":"+r.to;if(seen.has(id))continue;seen.add(id);
+   let score;
+   if(r.type==="attack")score=values[r.target]+.25;
+   else{
+    const g=move(f,r),escape=hit&&r.from===a.target?2.2:0;
+    score=.65*bestShot(g,values)+.55*(bestShot(g,values)-oldBest)+2.5*(oldDanger-danger(g))+escape-.55;
+   }
+   // Gumbel perturbation: consider different plausible responses, not just one script.
+   score+=.45*(-Math.log(-Math.log(Math.max(1e-9,Math.min(1-1e-9,random())))));
+   if(score>best){best=score;pick=r}
+  }
+  return pick;
+ }
+ const rows=short.map(d=>{
+  const a=d.action,vis=visibility(a),afterOwn=a.type==="move"?move(own,a):own;
+  const random=rng((0x61c88647^Math.imul(t.history.length+1,2654435761))>>>0);
+  const groups=new Map();let loss=0,terminal=0,continuation=0;
+  for(const f of sample){
+   const result=a.type==="attack"?attackResult(f,a.target):"move";
+   const foe=a.type==="attack"?damage(f,a.target):f;
+   if(!totalHP(foe)){terminal++;continue}
+   const blocked=new Set([...pub.blocked,...foe.filter(s=>!s.hp).map(s=>s.cell)]);
+   const r=reply(foe,vis,blocked,a,result==="hit",random);
+   let nextOwn=afterOwn,nextFoe=foe,obs="none";
+   if(r?.type==="attack"){
+    const res=attackResult(afterOwn,r.target);nextOwn=damage(afterOwn,r.target);obs="A"+r.target+":"+res;
+    loss+=res==="sunk"?1.75:res==="hit"?1:0;
+   }else if(r?.type==="move"){nextFoe=move(foe,r);obs="M"+r.direction+r.distance}
+   if(!totalHP(nextOwn)){terminal--;continue}
+   const sig=result+"|"+obs;
+   if(!groups.has(sig))groups.set(sig,{own:nextOwn,worlds:[]});
+   groups.get(sig).worlds.push(nextFoe);
+  }
+  // A future decision is shared within an observation group. Shrink tiny groups
+  // toward the pre-action distribution to limit small-sample optimism.
+  for(const g of groups.values()){
+   const x=distribution(g.worlds),n=g.worlds.length,w=n/(n+8);
+   const values=x.p.map((p,c)=>5.4*(w*p+(1-w)*worldPrior.p[c])+3.3*(w*x.k[c]+(1-w)*worldPrior.k[c]));
+   continuation+=n*bestShot(g.own,values);
+  }
+  const terms={...d.terms};
+  terms.counterRisk=.40*(terms.counterRisk??0)-.60*(ahead?5.5:3.3)*loss/sample.length;
+  terms.continuation=.40*(terms.continuation??0)+.60*.65*continuation/sample.length;
+  terms.rolloutTerminal=12*terminal/sample.length;
+  return {action:a,terms,score:Object.values(terms).reduce((s,v)=>s+v,0)};
+ });
+ return rows.sort((a,b)=>b.score-a.score||a.action.from-b.action.from);
+}
+function chooseAction(t){return rolloutEvaluate(t)[0]??null}
 
 /* END GENERATED CORE + AI */
 
@@ -274,7 +357,7 @@ function apply(a,decision=null){
  const nextViews=views.map((t,v)=>record(t,e,v===actor?a:null));game=next;views=nextViews;last=e;audit.push({actor,action:a,event:e,decision});log(e);
  if(outcome(game.teams)!==null){finish(false,"全滅");return}if(Date.now()>=deadline){finish(true,"時間切れ");return}
 }
-function aiTurn(){if(ended)return;busy=true;say("強化NPCが思考中…");render();const ticket=match;setTimeout(()=>{if(ticket!==match||ended)return;try{if(Date.now()>=deadline){finish(true,"時間切れ");return}const d=chooseAction(views[1]);if(!d){finish(true,"合法手なし（練習用HP判定）");return}if(Date.now()>=deadline){finish(true,"時間切れ");return}apply(d.action,d);if(ended)return;busy=false;selected=null;say("あなたの手番：自軍の艦を選択");render();if(!trackerActions(views[0]).length)finish(true,"合法手なし（練習用HP判定）")}catch(e){busy=false;ended=true;clearInterval(timer);say("エラー："+e.message+"。リセットしてください");$("finish").disabled=true}},60)}
+function aiTurn(){if(ended)return;busy=true;say("練習AIが仮想対戦を探索中…");render();const ticket=match;setTimeout(()=>{if(ticket!==match||ended)return;try{if(Date.now()>=deadline){finish(true,"時間切れ");return}const d=chooseAction(views[1]);if(!d){finish(true,"合法手なし（練習用HP判定）");return}if(Date.now()>=deadline){finish(true,"時間切れ");return}apply(d.action,d);if(ended)return;busy=false;selected=null;say("あなたの手番：自軍の艦を選択");render();if(!trackerActions(views[0]).length)finish(true,"合法手なし（練習用HP判定）")}catch(e){busy=false;ended=true;clearInterval(timer);say("エラー："+e.message+"。リセットしてください");$("finish").disabled=true}},60)}
 function human(a){if(!a||busy||ended||game?.turn!==0)return;try{if(Date.now()>=deadline){finish(true,"時間切れ");return}apply(a);if(!ended)aiTurn()}catch(e){say("エラー："+e.message)}}
 function start(){if(setup.size!==4||game)return;const seed=(Date.now()^Math.floor(Math.random()*0xffffffff))>>>0,enemy=chooseInitial(seed),first=$("first").value==="ai"?1:0;initial={human:[...setup],enemy,seed,first};game=createGame(initial.human,enemy,first);views=[createTracker(initial.human,0,first),createTracker(enemy,1,first)];deadline=Date.now()+20*60*1000;selected=null;say("あなたの手番：自軍の艦を選択");render();tick();timer=setInterval(tick,250);if(first===1)aiTurn()}
 function reset(){if(game&&!ended&&!confirm("対戦を中断しますか？"))return;match++;clearInterval(timer);setup=new Set();game=null;views=null;selected=null;mode="attack";busy=false;ended=false;last=null;audit=[];initial=null;$("log").replaceChildren();$("review").textContent="";$("clock").textContent="20:00";say("自軍の初期配置を4マス選択してください");render()}
