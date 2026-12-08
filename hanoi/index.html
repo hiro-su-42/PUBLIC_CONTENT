@@ -147,8 +147,8 @@ footer{margin-top:15px;font-size:13px}
 
 <section class="sub-section" id="submarine-game" aria-labelledby="submarine-title">
   <header class="hero"><div><p class="eyebrow">COGNITIVE SCIENCE · SUBMARINE</p><h2 id="submarine-title">潜水艦撃沈ゲーム</h2><p class="hero-description">5×5の海域で4隻の潜水艦を指揮し、CPUと対戦しよう。</p></div><a class="hero-badge" href="#cognitive-nav">ゲーム一覧へ ↑</a></header>
-  <p><a href="../submarine/index.html" target="_blank" rel="noopener noreferrer">単独画面で開く ↗</a></p>
   <iframe id="submarine-frame" class="sub-frame" src="../submarine/index.html" title="潜水艦撃沈ゲーム CPU対戦" loading="lazy"></iframe>
+  <p><a href="../submarine/index.html" target="_blank" rel="noopener noreferrer">単独画面で開く ↗</a></p>
 </section>
 </main>
 <script>
@@ -358,6 +358,8 @@ mcUI();
       if (!main) return;
       const nav = main.querySelector('nav');
       if (nav) nav.hidden = true;
+      const heading = main.querySelector('h1');
+      if (heading) heading.hidden = true;
       const fit = () => {
         const height = Math.ceil(main.getBoundingClientRect().height) + 4;
         if (height > 0) frame.style.height = height + 'px';
