@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141414">
+<title>タイマー | MIOGameTools</title>
+<style>
+:root{color-scheme:dark;--bg:#111111;--panel:#202020;--line:#3b3b3b;--text:#f5f5f5;--muted:#b5b5b5;--accent:#ededed;--green:#72e6ac}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 77% -12%,#626262 0%,#393939 26%,transparent 69%),linear-gradient(155deg,#181818 0%,#090909 72%,#040404 100%);color:var(--text);font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif}main{width:100%;max-width:510px;margin:auto;padding:clamp(18px,5vw,42px) 16px 40px}a{color:var(--accent)}.back{font-size:13px;text-decoration:none}header{margin:24px 0 18px}h1{font-size:30px;letter-spacing:-.04em;margin:0 0 5px}h2{font-size:15px;margin:0 0 12px}.muted,small{color:var(--muted);font-size:13px;line-height:1.65}.panel{background:linear-gradient(155deg,#272727,#1b1b1b);border:1px solid var(--line);border-radius:20px;padding:clamp(16px,5vw,24px);margin-bottom:14px}.options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.option{display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;background:#191919;border:1px solid var(--line);border-radius:12px;padding:12px 5px;min-height:90px;cursor:pointer;text-align:center;font-size:14px;font-weight:650}.option:has(input:checked){border-color:var(--accent);background:#383838}.option:has(input:disabled){cursor:default;opacity:.8}.option input{width:21px;height:21px;margin:0;accent-color:#ededed}.option small{font-size:11px;line-height:1.2}.duration{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px;color:var(--muted);font-size:13px}.duration strong{color:var(--text);font-size:18px;font-variant-numeric:tabular-nums}.timer{text-align:center;padding:25px 18px 20px}.status{min-height:27px;margin:0;color:var(--muted);font-size:16px;font-weight:750}.timer.done .status{color:var(--green)}.digits{font-size:clamp(46px,14vw,72px);font-weight:750;line-height:1.15;letter-spacing:-.055em;font-variant-numeric:tabular-nums;margin:12px 0 18px}.timer.done .digits{color:var(--green)}progress{display:block;width:100%;height:8px;appearance:none;border:0;border-radius:999px;overflow:hidden;background:#383838}progress::-webkit-progress-bar{background:#383838;border-radius:999px}progress::-webkit-progress-value{background:var(--accent);border-radius:999px}progress::-moz-progress-bar{background:var(--accent);border-radius:999px}.timer.done progress::-webkit-progress-value{background:var(--green)}.timer.done progress::-moz-progress-bar{background:var(--green)}.eta{min-height:22px;margin:12px 0 18px;color:var(--muted);font-size:13px}.actions{display:flex;gap:8px;align-items:stretch}button,select,input[type=number]{font:inherit;color:inherit;background:#303030;border:1px solid #565656;border-radius:10px;padding:10px;min-height:44px}button{cursor:pointer;font-weight:700}button.primary{flex:1;background:#ededed;border-color:#ededed;color:#161616;min-height:50px}button.primary:disabled{background:#303030;border-color:#4e4e4e;color:#b5b5b5;cursor:default}button:disabled{opacity:.7;cursor:default}.timer.done button.primary{background:var(--green);border-color:var(--green)}:focus-visible{outline:3px solid #fff;outline-offset:3px}details{font-size:13px;color:var(--muted);margin:18px 2px 0}summary{cursor:pointer;font-weight:650;min-height:32px;display:list-item}.advanced{display:grid;gap:10px;margin:9px 0 14px}.field{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center}.field select,.field input{min-width:0;width:100%;font-size:13px}.notice{min-height:20px;margin:5px 0 0;color:#ffcb83;font-size:12px;line-height:1.5}.hint{margin:0;color:var(--muted);font-size:12px;line-height:1.6}footer{font-size:12px;color:var(--muted);line-height:1.7;margin:14px 2px}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../">← MIOGameTools</a>
+  <header><h1>タイマー</h1><div class="muted">繰り返しカウントダウン</div></header>
+  <section class="panel" aria-labelledby="equipment-title">
+    <h2 id="equipment-title">オプション</h2>
+    <div class="options">
+      <label class="option"><input id="opt1" type="checkbox"><span>1</span><small>12%</small></label>
+      <label class="option"><input id="opt2" type="checkbox"><span>2</span><small>14%</small></label>
+      <label class="option"><input id="opt3" type="checkbox"><span>3</span><small>24%</small></label>
+    </div>
+    <div class="duration"><span>1サイクルの時間（目安）</span><strong id="duration">01:00:00</strong></div>
+  </section>
+  <section id="timer-panel" class="panel timer" aria-label="カウントダウン">
+    <p id="status" class="status" role="status">開始待ち</p>
+    <div id="digits" class="digits" role="timer" aria-live="off">01:00:00</div>
+    <progress id="progress" value="0" max="1" aria-label="経過割合"></progress>
+    <p id="eta" class="eta">オプションを選んで開始</p>
+    <div class="actions"><button type="button" id="start" class="primary">開始</button><button type="button" id="reset" disabled>リセット</button></div>
+  </section>
+  <details>
+    <summary>時間の調整</summary>
+    <div class="advanced">
+      <label class="field"><span>計算方式</span><select id="mode"><option value="reduction">時間短縮（標準）</option><option value="speed">速度上昇（参考）</option></select></label>
+      <label class="field"><span>実測補正（秒）</span><input id="offset" type="number" min="-900" max="900" step="1" value="0" inputmode="numeric"></label>
+      <p class="hint">実測に合わせて調整できます。オプション・時間設定はカウントダウン開始前または完了後に変更できます。</p>
+    </div>
+  </details>
+  <p id="notice" class="notice" role="status"></p>
+  <footer>完了後に「再スタート」を押すと次のカウントダウンを開始します。設定と終了予定時刻はこのブラウザに保存されます。</footer>
+  <noscript>タイマーを利用するには JavaScript を有効にしてください。</noscript>
+</main>
+<script>
+'use strict';
+// Countdown presets and elapsed-time calculation.
+const $ = id => document.getElementById(id);
+const key = 'miogametools_timer_v1';
+const ids = ['opt1','opt2','opt3'];
+const rates = [12,14,24];
+const defaults = () => ({options:[false,false,false],mode:'reduction',offset:0,cycle:null});
+function validate(raw){
+  const s=defaults();
+  if(!raw || typeof raw!=='object')return s;
+  if(Array.isArray(raw.options)&&raw.options.length===3&&raw.options.every(v=>typeof v==='boolean'))s.options=raw.options;
+  if(raw.mode==='speed')s.mode='speed';
+  if(Number.isInteger(raw.offset)&&raw.offset>=-900&&raw.offset<=900)s.offset=raw.offset;
+  const c=raw.cycle;
+  if(c&&Number.isSafeInteger(c.end)&&c.end>0&&c.end<=8640000000000000&&Number.isInteger(c.seconds)&&c.seconds>=1&&c.seconds<=4500)s.cycle={end:c.end,seconds:c.seconds};
+  return s;
+}
+function warn(){ $('notice').textContent='ブラウザの保存機能を利用できません。このページを開いている間だけ動作します。'; }
+function read(){try{return validate(JSON.parse(localStorage.getItem(key)));}catch(e){warn();return defaults();}}
+let state=read();
+function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch(e){warn();}}
+function secondsFor(s){
+  const rate=s.options.reduce((sum,enabled,i)=>sum+(enabled?rates[i]:0),0);
+  const nominal=s.mode==='speed'?360000/(100+rate):36*(100-rate);
+  return Math.max(1,Math.round(nominal)+s.offset);
+}
+function format(seconds){const parts=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60];return parts.map(v=>String(v).padStart(2,'0')).join(':');}
+function syncControls(){ids.forEach((id,i)=>$(id).checked=state.options[i]);$('mode').value=state.mode;$('offset').value=state.offset;}
+function render(){
+  const now=Date.now(), seconds=secondsFor(state), cycle=state.cycle;
+  const remaining=cycle?Math.max(0,Math.ceil((cycle.end-now)/1000)):seconds;
+  const running=Boolean(cycle&&remaining>0), done=Boolean(cycle&&remaining===0);
+  $('duration').textContent=format(seconds);
+  $('digits').textContent=format(remaining);
+  $('timer-panel').classList.toggle('done',done);
+  const status=done?'完了 ✅':running?'カウントダウン中':'開始待ち';
+  if($('status').textContent!==status)$('status').textContent=status;
+  $('progress').value=cycle?Math.max(0,Math.min(1,1-(cycle.end-now)/(cycle.seconds*1000))):0;
+  $('eta').textContent=running?'完了予定 '+new Date(cycle.end).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):done?'次のサイクルを開始できます':'オプションを選んで開始';
+  $('start').textContent=running?'計測中':done?'再スタート':'開始';
+  $('start').disabled=running;$('reset').disabled=!cycle;
+  [...ids,'mode','offset'].forEach(id=>$(id).disabled=running);
+}
+function running(){return state.cycle!==null&&state.cycle.end>Date.now();}
+function updateSettings(){
+  if(running()){syncControls();return;}
+  state.options=ids.map(id=>$(id).checked);
+  state.mode=$('mode').value==='speed'?'speed':'reduction';
+  const value=$('offset').valueAsNumber;
+  state.offset=Number.isFinite(value)?Math.min(900,Math.max(-900,Math.round(value))):0;
+  syncControls();save();render();
+}
+ids.forEach(id=>$(id).addEventListener('change',updateSettings));
+$('mode').addEventListener('change',updateSettings);
+$('offset').addEventListener('change',updateSettings);
+$('start').addEventListener('click',()=>{
+  if(running())return;
+  updateSettings();
+  const seconds=secondsFor(state);
+  state.cycle={end:Date.now()+seconds*1000,seconds};save();render();
+});
+$('reset').addEventListener('click',()=>{
+  if(running()&&!window.confirm('カウントダウンをリセットしますか？'))return;
+  state.cycle=null;save();render();
+});
+window.addEventListener('storage',event=>{if(event.key===key||event.key===null){state=read();syncControls();render();}});
+window.addEventListener('pageshow',()=>{state=read();syncControls();render();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});
+syncControls();render();setInterval(render,250);
+</script>
+</body>
+</html>
